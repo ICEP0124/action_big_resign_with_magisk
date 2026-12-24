@@ -289,7 +289,8 @@ def verify_vbmeta(signed_path: pathlib.Path, original_path: pathlib.Path, config
 
     # DHTB wrapper: hash over the 0x5000-byte signed AVB image, footer at 0xFFE00.
     stored_hash = signed[DHTB_OFFSET + 8 : DHTB_OFFSET + 40]
-    padding = u32(signed, DHTB_OFFSET + 0x30)
+    # The DHTB "padding size" field is stored little-endian (0x5000 = 20480 bytes).
+    padding = int.from_bytes(signed[DHTB_OFFSET + 0x30 : DHTB_OFFSET + 0x34], "little")
     check(padding == 0x5000, f"unexpected DHTB padding field 0x{padding:x}")
     check(hashlib.sha256(signed[:padding]).digest() == stored_hash, "DHTB footer SHA-256 does not match the signed AVB image")
     check(signed[padding:DHTB_OFFSET] == b"\x00" * (DHTB_OFFSET - padding), "vbmeta padding / gap is not zero-filled")
