@@ -1,0 +1,68 @@
+name: resign-boot-vbmeta
+
+# Partial rekey for a device whose bootloader accepts the repo keys:
+#   - Magisk-patched boot: recompute AVB hash/footer and sign with the repo boot key
+#   - top-level vbmeta: swap ONLY the boot chain key, sign with the repo vbmeta key,
+#     keep all other chain keys, then rebuild the DHTB wrapper
+# This is NOT the full big-resign. BSP, SPL, trustos, etc. are not re-signed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      BOOT_URL:
+        description: 'URL of the Magisk-patched boot image, plain or .gz (leave default to use the uploaded .img.gz)'
+        required: true
+        default: 'https://raw.githubusercontent.com/ICEP0124/action_big_resign_with_magisk/main/rekey_inputs/magisk_patched-28103_mPzdw.img.gz'
+      VBMETA_URL:
+        description: 'URL of the stock 1 MiB DHTB-wrapped vbmeta-sign.img'
+        required: true
+        default: 'https://raw.githubusercontent.com/ICEP0124/action_big_resign_with_magisk/main/rekey_inputs/vbmeta-sign.img'
+
+permissions:
+  contents: write
+
+jobs:
+  rekey:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install build-essential git curl openssl python3 python3-pycryptodome
+
+      - name: Build and sign boot + top-level vbmeta (partial rekey)
+        env:
+          BOOT_URL: ${{ github.event.inputs.BOOT_URL }}
+          VBMETA_URL: ${{ github.event.inputs.VBMETA_URL }}
+        run: |
+          bash resign-boot-vbmeta.sh
+
+      - name: Upload signed images to a GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: rekey-${{ github.run_id }}
+          tag_name: rekey-${{ github.run_id }}
+          prerelease: true
+          body: |
+            Partial boot + top-level vbmeta rekey (run ${{ github.run_id }}).
+
+            This is **not** a full big-resign. Only `boot` and the top-level `vbmeta-sign` were re-signed with the repo keys. BSP / SPL / trustos and the other chain partitions were not touched.
+
+            - `boot.img` - supplied Magisk-patched boot, AVB hash/footer recomputed and signed with the repo boot key
+            - `vbmeta.img` - 1 MiB DHTB-wrapped top-level vbmeta; only the `boot` chain descriptor's public key was swapped to the repo boot key, top-level signed with the repo vbmeta key; other chain keys unchanged
+            - `SHA256SUMS.txt` - output checksums
+            - `verification.log` - independent AVB signature/hash/DHTB verification report
+
+            Only flash this if the bootloader is known to accept these keys. Otherwise a full big-resign (including BSP/SPL) is required.
+          files: |
+            .rekey-work/output/boot.img
+            .rekey-work/output/vbmeta.img
+            .rekey-work/output/SHA256SUMS.txt
+            .rekey-work/output/verification.log
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
