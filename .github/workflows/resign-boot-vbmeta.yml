@@ -33,7 +33,9 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get -y install build-essential git curl openssl python3 python3-pycryptodome
+          sudo apt-get -y install build-essential git curl openssl python3 python3-pip python3-pycryptodome
+          python3 -m pip install --quiet --break-system-packages pycryptodome
+          python3 -c "from Crypto.Hash import SHA256; print('PyCryptodome ready for verification')"
 
       - name: Build and sign boot + top-level vbmeta (partial rekey)
         env:
